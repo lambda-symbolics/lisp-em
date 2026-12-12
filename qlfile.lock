@@ -12,5 +12,5 @@
   :version "ql-2020-10-16"))
 ("argo" .
  (:class qlot/source/git:source-git
-  :initargs (:remote-url "https://github.com/lambda-symbolics/argo.git" :ref "ff1d0643973278e3b282825fbdc604c1256070a2")
-  :version "git-ff1d0643973278e3b282825fbdc604c1256070a2"))
+  :initargs (:remote-url "https://github.com/lambda-symbolics/argo.git" :ref "f46d7804d404274c6fbdc7d6c94f70e95573d4d6")
+  :version "git-f46d7804d404274c6fbdc7d6c94f70e95573d4d6"))

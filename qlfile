@@ -1,4 +1,4 @@
 ql trivial-gray-streams 2026-01-01
 ql cl-base64 2026-01-01
 
-git argo https://github.com/lambda-symbolics/argo.git :ref ff1d0643973278e3b282825fbdc604c1256070a2
+git argo https://github.com/lambda-symbolics/argo.git :ref f46d7804d404274c6fbdc7d6c94f70e95573d4d6
