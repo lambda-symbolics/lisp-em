@@ -70,24 +70,29 @@
 
 ;;;; -- Framing --
 
-(defun client--read-reply (stream maximum-reply)
+(defun client--read-reply (stream maximum-reply &key require-result)
   "Read a bounded reply from borrowed STREAM, leaving it open.
 
 Count every wire character, including newlines and ignored metadata, before
 retaining it. Read at most MAXIMUM-REPLY + 1 characters. EOF terminates the
 last line even without a newline. Join print frames and remove the one final
-newline Emacs adds to its printed value."
+newline Emacs adds to its printed value. REQUIRE-RESULT rejects EOF before
+an initial print frame."
   (check-type maximum-reply (integer 0))
   (let ((line (make-array (min 128 maximum-reply) :element-type 'character
                          :adjustable t :fill-pointer 0))
-        (size 0))
+        (size 0)
+        (printed-p nil))
     (with-output-to-string (value)
       (labels ((consume-line ()
                  "Decode a complete frame, ignoring server metadata."
                  (cond
                    ((uiop:string-prefix-p "-print-nonl " line)
+                    (unless printed-p
+                      (client--fail ':protocol "Unexpected Emacs print continuation."))
                     (write-string (unquote-argument (subseq line 12)) value))
                    ((uiop:string-prefix-p "-print " line)
+                    (setf printed-p t)
                     (write-string (unquote-argument (subseq line 7)) value))
                    ((uiop:string-prefix-p "-error " line)
                     (client--fail ':elisp-error
@@ -104,6 +109,8 @@ newline Emacs adds to its printed value."
                      (vector-push-extend character line)))
         (when (plusp (length line))
           (consume-line)))
+      (when (and require-result (not printed-p))
+        (client--fail ':protocol "Emacs closed the connection without a result."))
       ;; The output stream holds decoded text only, never more than the wire cap.
       (let ((text (get-output-stream-string value)))
         (write-string (if (and (plusp (length text))
@@ -119,4 +126,4 @@ newline Emacs adds to its printed value."
   (write-char #\Space stream)
   (write-char #\Newline stream)
   (finish-output stream)
-  (client--read-reply stream maximum-reply))
+  (client--read-reply stream maximum-reply :require-result t))
