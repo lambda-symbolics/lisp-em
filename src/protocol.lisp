@@ -43,41 +43,38 @@
                (t
                 (write-char character stream))))))
 
+(defun client--write-unquoted (text start stream)
+  "Decode the frame payload in TEXT from START directly into STREAM."
+  (loop with index = start
+        while (< index (length text))
+        do (let ((character (char text index)))
+             (incf index)
+             (write-char
+              (if (and (char= character #\&) (< index (length text)))
+                  (case (prog1 (char text index) (incf index))
+                    (#\& #\&)
+                    (#\- #\-)
+                    (#\n #\Newline)
+                    (t #\Space))
+                  character)
+              stream))))
+
 (defun unquote-argument (text)
   "Decode server.el's ampersand quoting, including its fallback to space."
   (check-type text string)
   (with-output-to-string (stream)
-    (loop with index = 0
-          while (< index (length text))
-          do (let ((character (char text index)))
-               (if (and (char= character #\&) (< (1+ index) (length text)))
-                   (progn
-                     (write-char (case (char text (1+ index))
-                                   (#\&
-                                    #\&)
-                                   (#\-
-                                    #\-)
-                                   (#\n
-                                    #\Newline)
-                                   (t
-                                    #\Space))
-                                 stream)
-                     (incf index 2))
-                   (progn
-                     (write-char character stream)
-                     (incf index)))))))
+    (client--write-unquoted text 0 stream)))
 
 
 ;;;; -- Framing --
 
-(defun client--read-reply (stream maximum-reply &key require-result)
-  "Read a bounded reply from borrowed STREAM, leaving it open.
+(defun client--read-frames (stream maximum-reply require-result)
+  "Read bounded frames from borrowed STREAM, leaving it open.
 
 Count every wire character, including newlines and ignored metadata, before
 retaining it. Read at most MAXIMUM-REPLY + 1 characters. EOF terminates the
-last line even without a newline. Join print frames and remove the one final
-newline Emacs adds to its printed value. REQUIRE-RESULT rejects EOF before
-an initial print frame."
+last line even without a newline. REQUIRE-RESULT rejects EOF before an initial
+print frame."
   (check-type maximum-reply (integer 0))
   (let ((line (make-array (min 128 maximum-reply) :element-type 'character
                          :adjustable t :fill-pointer 0))
@@ -90,10 +87,10 @@ an initial print frame."
                    ((uiop:string-prefix-p "-print-nonl " line)
                     (unless printed-p
                       (client--fail ':protocol "Unexpected Emacs print continuation."))
-                    (write-string (unquote-argument (subseq line 12)) value))
+                    (client--write-unquoted line 12 value))
                    ((uiop:string-prefix-p "-print " line)
                     (setf printed-p t)
-                    (write-string (unquote-argument (subseq line 7)) value))
+                    (client--write-unquoted line 7 value))
                    ((uiop:string-prefix-p "-error " line)
                     (client--fail ':elisp-error
                                   (format nil "Emacs signaled: ~A"
@@ -110,14 +107,14 @@ an initial print frame."
         (when (plusp (length line))
           (consume-line)))
       (when (and require-result (not printed-p))
-        (client--fail ':protocol "Emacs closed the connection without a result."))
-      ;; The output stream holds decoded text only, never more than the wire cap.
-      (let ((text (get-output-stream-string value)))
-        (write-string (if (and (plusp (length text))
-                               (char= (char text (1- (length text))) #\Newline))
-                          (subseq text 0 (1- (length text)))
-                          text)
-                      value)))))
+        (client--fail ':protocol "Emacs closed the connection without a result.")))))
+
+(defun client--read-reply (stream maximum-reply &key require-result)
+  "Join the print frames and remove the single final newline added by Emacs."
+  (let ((text (client--read-frames stream maximum-reply require-result)))
+    (if (and (plusp (length text)) (char= (char text (1- (length text))) #\Newline))
+        (subseq text 0 (1- (length text)))
+        text)))
 
 (defun client--roundtrip (stream form maximum-reply)
   "Send FORM and read its reply over borrowed STREAM without closing it."
