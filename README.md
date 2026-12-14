@@ -82,6 +82,6 @@ UTF-8 JSON values and malformed replies. Argument binding is exercised in real
 Emacs when an executable is available. Native socket cases are omitted on
 unsupported hosts.
 
-ISC licensed. Protocol implementation originally extracted from Autolith's
+COLL-Attribution licensed. Protocol implementation originally extracted from Autolith's
 `src/emacs/server.lisp` at baseline `40270fc8`, with incremental reply limits
 and standalone transport ownership tests added here.
